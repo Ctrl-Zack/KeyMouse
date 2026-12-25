@@ -3,7 +3,7 @@ use std::time::Duration;
 
 mod connect;
 mod settings;
-pub use connect::{open_f5v2, Link};
+pub use connect::{open_f5v2, Link, F5V2_USB_IDS};
 pub use settings::Settings;
 
 pub const MODEL_F5V2: u8 = 174;

@@ -9,6 +9,7 @@ A lightweight, native settings app for keyboards and mice. It replaces separate 
 - **DPI:** up to six stages, from 50 to 30,000 in steps of 50
 - **Buttons:** mouse, media, browser and DPI actions, or any key combination
 - **Performance:** polling rate, debounce, sleep timers, angle snapping and ripple control
+- **Live monitor:** measured polling rate graph, hand speed, button presses and scroll wheel notches
 - **Device status:** battery level, charging state and connection type
 - **Command line:** read, change, back up and restore settings with `km`
 

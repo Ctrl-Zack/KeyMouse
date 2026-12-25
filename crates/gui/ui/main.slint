@@ -22,6 +22,93 @@ component Setting inherits HorizontalLayout {
     VerticalLayout { alignment: center; width: 170px; @children }
 }
 
+component Reading inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> unit;
+    horizontal-stretch: 1;
+    spacing: 2px;
+    Text { text: root.label; font-size: 12px; opacity: 0.65; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 5px;
+        Text { text: root.value; font-size: 24px; font-weight: 600; }
+        Text { text: root.unit; font-size: 12px; opacity: 0.65; vertical-alignment: center; }
+    }
+}
+
+component Indicator inherits Rectangle {
+    in property <string> label;
+    in property <bool> lit;
+    height: 32px;
+    min-width: name.preferred-width + 12px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Palette.border;
+    background: root.lit ? Palette.accent-background : Palette.control-background;
+    name := Text {
+        text: root.label;
+        font-size: 12px;
+        color: root.lit ? Palette.accent-foreground : Palette.foreground;
+    }
+}
+
+component RateGraph inherits Rectangle {
+    in property <[float]> rates;
+    in property <string> line;
+    in property <float> top-rate: 1100;
+    out property <length> plot-width: plot.width;
+    out property <length> plot-height: plot.height;
+    property <int> hovered: clamp(round(pointer.mouse-x / plot.width * (root.rates.length - 1)), 0, root.rates.length - 1);
+    min-height: 180px;
+
+    for rate in [0, 250, 500, 750, 1000]: Rectangle {
+        y: plot.y + plot.height * (1 - rate / root.top-rate);
+        height: 1px;
+        Rectangle { x: plot.x; width: plot.width; background: Palette.border; }
+        Text { x: 0; y: -self.height / 2; width: plot.x - 8px; text: rate; font-size: 11px; opacity: 0.65; horizontal-alignment: right; }
+    }
+    plot := Rectangle {
+        x: 44px;
+        y: 8px;
+        width: parent.width - 56px;
+        height: parent.height - 34px;
+        clip: true;
+        Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: self.width / 1px;
+            viewbox-height: self.height / 1px;
+            commands: root.line;
+            stroke: Palette.accent-background;
+            stroke-width: 2px;
+        }
+        if pointer.has-hover: Rectangle {
+            x: parent.width * root.hovered / max(1, root.rates.length - 1);
+            width: 1px;
+            background: Palette.foreground;
+            opacity: 0.5;
+        }
+        pointer := TouchArea { }
+    }
+    Text { x: plot.x; y: plot.y + plot.height + 6px; text: "10 s ago"; font-size: 11px; opacity: 0.65; }
+    Text { x: plot.x + plot.width - self.width; y: plot.y + plot.height + 6px; text: "now"; font-size: 11px; opacity: 0.65; }
+    if pointer.has-hover && root.rates.length > 0: Rectangle {
+        x: clamp(plot.x + pointer.mouse-x + 12px, plot.x, plot.x + plot.width - self.width);
+        y: plot.y + 6px;
+        width: tip.preferred-width + 16px;
+        height: 26px;
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: Palette.border;
+        background: Palette.alternate-background;
+        tip := Text {
+            text: (root.rates[root.hovered] < 0 ? "Not moving" : round(root.rates[root.hovered]) + " Hz") + ", " + ((root.rates.length - 1 - root.hovered) / 20).to-fixed(1) + " s ago";
+            font-size: 12px;
+        }
+    }
+}
+
 component StageRow inherits HorizontalLayout {
     in property <int> number;
     in property <bool> active;
@@ -108,6 +195,22 @@ export component MainWindow inherits Window {
     in property <[string]> key-names;
     in property <int> key-action;
 
+    in property <[float]> rates;
+    in property <string> rate-line;
+    in property <string> rate-now: "–";
+    in property <string> rate-average: "–";
+    in property <string> speed: "0";
+    in property <string> active-dpi: "–";
+    in property <[bool]> pressed;
+    in property <int> scroll-up-count;
+    in property <int> scroll-down-count;
+    in property <bool> scroll-up-lit;
+    in property <bool> scroll-down-lit;
+    in property <bool> monitor-failed;
+    out property <length> graph-width;
+    out property <length> graph-height;
+    callback monitor(on: bool);
+
     callback edited();
     callback add-stage();
     callback remove-stage();
@@ -115,6 +218,8 @@ export component MainWindow inherits Window {
     callback revert();
 
     property <bool> editable: root.connected && !root.busy;
+    property <bool> monitoring: tabs.current-index == 3;
+    changed monitoring => { root.monitor(root.monitoring); }
 
     HorizontalLayout {
         Rectangle {
@@ -148,7 +253,7 @@ export component MainWindow inherits Window {
         VerticalBox {
             padding: 16px;
             spacing: 12px;
-            TabWidget {
+            tabs := TabWidget {
                 vertical-stretch: 1;
                 Tab {
                     title: "DPI";
@@ -239,6 +344,39 @@ export component MainWindow inherits Window {
                             title: "Ripple control";
                             hint: "Smooths jitter at high DPI.";
                             Switch { enabled: root.editable; checked <=> root.ripple-control; toggled => { root.edited(); } }
+                        }
+                    }
+                }
+                Tab {
+                    title: "Monitor";
+                    VerticalBox {
+                        spacing: 14px;
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Reading { label: "Polling rate now"; value: root.rate-now; unit: "Hz"; }
+                            Reading { label: "10 s average"; value: root.rate-average; unit: "Hz"; }
+                            Reading { label: "Hand speed"; value: root.speed; unit: "cm/s"; }
+                            Reading { label: "Active DPI"; value: root.active-dpi; unit: ""; }
+                        }
+                        Text {
+                            text: root.monitor-failed ? "Windows did not allow mouse monitoring." : "Move the mouse quickly to measure it. It sends reports only while moving, and fewer when moved slowly.";
+                            font-size: 12px;
+                            opacity: 0.65;
+                            wrap: word-wrap;
+                        }
+                        RateGraph {
+                            vertical-stretch: 1;
+                            rates: root.rates;
+                            line: root.rate-line;
+                            init => { root.graph-width = self.plot-width; root.graph-height = self.plot-height; }
+                            changed plot-width => { root.graph-width = self.plot-width; }
+                            changed plot-height => { root.graph-height = self.plot-height; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            for name[i] in ["Left", "Right", "Middle", "Back", "Forward"]: Indicator { label: name; lit: root.pressed[i]; }
+                            Indicator { label: "Scroll up  " + root.scroll-up-count; lit: root.scroll-up-lit; }
+                            Indicator { label: "Scroll down  " + root.scroll-down-count; lit: root.scroll-down-lit; }
                         }
                     }
                 }

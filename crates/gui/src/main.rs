@@ -1,9 +1,14 @@
 #![windows_subsystem = "windows"]
 
+mod graph;
+mod scroll;
 mod worker;
 
 use drivers::bk_mouse::{self as bk, Action, Link, Settings};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use graph::RateHistory;
+use scroll::ScrollActivity;
+use kmcore::monitor::{limit_mouse_updates, stop_raw_mouse_input, Monitor, Sample};
 use std::{cell::RefCell, rc::Rc, sync::mpsc};
 use worker::Update;
 
@@ -111,6 +116,9 @@ fn status(ui: &MainWindow, text: &str, failed: bool) {
 
 thread_local! {
     static STORED: RefCell<Option<Settings>> = const { RefCell::new(None) };
+    static HISTORY: RefCell<RateHistory> = RefCell::new(RateHistory::default());
+    static SCROLL: RefCell<ScrollActivity> = RefCell::new(ScrollActivity::default());
+    static SHOWN: RefCell<Option<(Sample, Option<u16>)>> = const { RefCell::new(None) };
 }
 
 fn stored() -> Option<Settings> {
@@ -164,6 +172,45 @@ fn handle(ui: &MainWindow, update: Update, keys: &[(String, u8)]) {
             });
         }
     }
+}
+
+fn show_sample(ui: &MainWindow, sample: Sample) {
+    let dpi = stored().and_then(|s| s.dpi.stages.get(s.dpi.active).copied());
+    let unchanged = SHOWN.replace(Some((sample, dpi))) == Some((sample, dpi));
+    let scrolled = SCROLL.with_borrow_mut(|scroll| {
+        let changed = scroll.update(sample.scroll_up, sample.scroll_down);
+        if changed {
+            show_scroll(ui, scroll);
+        }
+        changed
+    });
+    if unchanged && !scrolled && HISTORY.with_borrow(RateHistory::is_empty) {
+        return;
+    }
+    HISTORY.with_borrow_mut(|history| {
+        history.push(sample.rate_hz);
+        let rates = history.rates().map(|r| r.unwrap_or(-1.0));
+        ui.set_rates(ModelRc::new(VecModel::from_iter(rates)));
+        ui.set_rate_line(history.line(ui.get_graph_width(), ui.get_graph_height()).into());
+        ui.set_rate_now(whole(sample.rate_hz));
+        ui.set_rate_average(whole(history.average()));
+    });
+    let centimeters = dpi.map(|dpi| sample.counts_per_second / f32::from(dpi) * 2.54);
+    ui.set_speed(whole(centimeters));
+    ui.set_active_dpi(dpi.map_or("–".into(), |dpi| dpi.to_string().into()));
+    let pressed = (0..5).map(|button| sample.buttons & (1 << button) != 0);
+    ui.set_pressed(ModelRc::new(VecModel::from_iter(pressed)));
+}
+
+fn show_scroll(ui: &MainWindow, scroll: &ScrollActivity) {
+    ui.set_scroll_up_count(scroll.up.count());
+    ui.set_scroll_up_lit(scroll.up.is_lit());
+    ui.set_scroll_down_count(scroll.down.count());
+    ui.set_scroll_down_lit(scroll.down.is_lit());
+}
+
+fn whole(value: Option<f32>) -> SharedString {
+    value.map_or("–".into(), |v| format!("{v:.0}").into())
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -246,5 +293,28 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    {
+        let weak = ui.as_weak();
+        let running = RefCell::new(None);
+        ui.on_monitor(move |on| {
+            let Some(ui) = weak.upgrade() else { return };
+            running.replace(None);
+            limit_mouse_updates(!on);
+            if on {
+                SCROLL.set(ScrollActivity::default());
+                show_scroll(&ui, &ScrollActivity::default());
+                let weak = ui.as_weak();
+                let monitor = Monitor::start(&bk::F5V2_USB_IDS, move |sample| {
+                    let _ = weak.upgrade_in_event_loop(move |ui| show_sample(&ui, sample));
+                });
+                ui.set_monitor_failed(monitor.is_err());
+                running.replace(monitor.ok());
+            }
+        });
+    }
+    let _ = slint::invoke_from_event_loop(|| {
+        stop_raw_mouse_input();
+        limit_mouse_updates(true);
+    });
     ui.run()
 }

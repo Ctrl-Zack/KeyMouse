@@ -9,6 +9,8 @@ pub enum Link {
 
 const LINKS: [(Link, u16); 2] = [(Link::Usb, 0x22ae), (Link::Receiver, 0xfa60)];
 
+pub const F5V2_USB_IDS: [(u16, u16); 2] = [(0x1d57, 0x22ae), (0x1d57, 0xfa60)];
+
 fn interface(pid: u16, usage_page: u16) -> Match {
     Match { vid: 0x1d57, pid, usage_page, usage: 0 }
 }

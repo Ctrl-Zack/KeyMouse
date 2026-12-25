@@ -1,4 +1,5 @@
 pub mod hid;
+pub mod monitor;
 
 use std::{fmt, time::Duration};
 
