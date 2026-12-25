@@ -1,5 +1,3 @@
-//! Owns the device. Runs on its own thread so USB waits never freeze the UI.
-
 use drivers::bk_mouse::{open_f5v2, Event, Link, Settings};
 use kmcore::Error;
 use std::{
@@ -11,13 +9,11 @@ pub enum Update {
     Disconnected(String),
     Loaded(Link, Settings),
     Applied(Settings),
-    /// Nothing or only part was stored; `Some` is what the mouse holds now.
     ApplyFailed(String, Option<Settings>),
     Battery { percent: u8, charging: bool },
     DpiStage(usize),
 }
 
-/// Runs until the UI drops its sender.
 pub fn run(requests: Receiver<Settings>, send: impl Fn(Update)) {
     let mut last_error = String::new();
     loop {

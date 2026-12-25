@@ -1,11 +1,7 @@
-//! `Transport` over real HID devices.
-
 use crate::{Error, Result, Transport};
 use hidapi::{HidApi, HidDevice};
 use std::time::Duration;
 
-/// Identifies one HID interface. Usage is checked as well as the USB ID,
-/// because budget devices often share IDs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Match {
     pub vid: u16,

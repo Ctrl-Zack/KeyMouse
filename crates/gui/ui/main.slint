@@ -114,7 +114,6 @@ export component MainWindow inherits Window {
                                 accessible-label: "Use DPI stage " + (i + 1);
                                 clicked => { root.active-stage = i; root.edited(); }
                             }
-                            // Square-root scale: fine control at the low DPI people use.
                             Slider {
                                 horizontal-stretch: 1;
                                 enabled: root.editable;

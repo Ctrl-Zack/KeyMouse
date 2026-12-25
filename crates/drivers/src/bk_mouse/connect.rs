@@ -13,8 +13,6 @@ fn interface(pid: u16, usage_page: u16) -> Match {
     Match { vid: 0x1d57, pid, usage_page, usage: 0 }
 }
 
-/// Opens an F5V2, preferring the cable. The receiver's USB ID is shared by
-/// other models, so there the mouse must name itself before we talk to it.
 pub fn open_f5v2() -> Result<(Link, Mouse<Hid>)> {
     let api = hid::api()?;
     let (link, pid) = LINKS

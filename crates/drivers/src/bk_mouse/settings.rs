@@ -1,12 +1,10 @@
 use super::*;
 
-/// Everything the app edits, for the active profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     pub dpi: Dpi,
     pub light: Light,
     pub rate_hz: u16,
-    /// Indexed by button slot.
     pub buttons: [Action; 5],
 }
 
@@ -22,8 +20,6 @@ impl<T: Transport> Mouse<T> {
         })
     }
 
-    /// Validates everything first, then writes only the reports that differ.
-    /// Returns what the mouse holds afterwards.
     pub fn write_settings(&mut self, new: &Settings) -> Result<Settings> {
         let profile = self.active_profile()?;
         let mut pending = Vec::new();
@@ -36,7 +32,6 @@ impl<T: Transport> Mouse<T> {
                 0x06 => encode_rate(new.rate_hz, &mut block)?,
                 _ => {
                     for (slot, &a) in new.buttons.iter().enumerate() {
-                        // Unchanged actions may be ones we cannot edit, like macros.
                         if action(&old, slot) != a {
                             set_action(&mut block, slot, a)?;
                         }

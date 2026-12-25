@@ -1,6 +1,3 @@
-//! Mice using the "BK" protocol, such as the IGNIX F5V2.
-//! Format notes: docs/protocols/bk-mouse.md
-
 use kmcore::{Error, Result, Transport};
 use std::time::Duration;
 
@@ -28,13 +25,10 @@ pub struct Report {
     sum_at: Option<usize>,
 }
 
-/// One config report exactly as read from the device. Setters change only the
-/// bytes they own, so bytes we do not understand are written back untouched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block(Vec<u8>);
 
 impl Block {
-    /// Strict on purpose: the mouse occasionally answers with a stale header.
     pub fn parse(report: Report, profile: u8, raw: &[u8]) -> Result<Self> {
         let bad = |what| Err(Error::Protocol(format!("report {:#04x}: bad {what}", report.id)));
         if raw.len() < report.len || raw[..3] != [report.id, report.len as u8, profile] {
@@ -72,7 +66,6 @@ pub type Rgb = [u8; 3];
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dpi {
     pub stages: Vec<u16>,
-    /// Zero-based.
     pub active: usize,
     pub angle_snapping: bool,
     pub ripple_control: bool,
@@ -156,7 +149,6 @@ pub struct Light {
     pub speed: u8,
     pub brightness: u8,
     pub color: Rgb,
-    /// In half minutes.
     pub light_sleep_half_min: u8,
     pub deep_sleep_min: u8,
     pub debounce_ms: u8,
@@ -200,7 +192,6 @@ impl Light {
     }
 }
 
-/// Values the vendor app offers.
 pub const DEBOUNCE_MS: [u8; 9] = [4, 6, 8, 10, 12, 14, 16, 18, 20];
 pub const LIGHT_SLEEP_HALF_MIN: [u8; 9] = [1, 2, 4, 6, 10, 20, 30, 40, 60];
 pub const DEEP_SLEEP_MIN: [u8; 8] = [1, 2, 3, 5, 10, 15, 20, 30];
@@ -223,24 +214,20 @@ pub fn encode_rate(hz: u16, b: &mut Block) -> Result<()> {
     Ok(())
 }
 
-/// Physical buttons, by slot in the button report.
 pub const BUTTON_SLOTS: [(&str, usize); 5] =
     [("Left", 0), ("Right", 1), ("Middle", 2), ("Back", 3), ("Forward", 4)];
 
-/// What a button does: action type plus two parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Action(pub [u8; 3]);
 
 impl Action {
     pub const LEFT_CLICK: Action = Action([2, 0, 0]);
 
-    /// `modifiers`: Ctrl 1, Shift 2, Alt 4, Win 8. `usage`: HID keyboard usage.
     pub fn key(modifiers: u8, usage: u8) -> Action {
         Action([17, modifiers, usage])
     }
 }
 
-/// Actions without parameters.
 pub const ACTIONS: [(&str, u8); 33] = [
     ("Disabled", 1),
     ("Left click", 2),
@@ -303,8 +290,6 @@ pub enum Event {
     Other,
 }
 
-/// Returns the model ID and the event. The model ID also identifies which
-/// mouse is behind the shared 2.4G receiver.
 pub fn decode_event(raw: &[u8]) -> Option<(u8, Event)> {
     let &[EVENT_REPORT, model, kind, a, b, ..] = raw else { return None };
     let event = match kind {
@@ -332,8 +317,6 @@ impl<T: Transport> Mouse<T> {
         }
     }
 
-    /// Reading never changes settings, so failures are simply retried. The
-    /// mouse refuses requests that arrive too soon after the previous one.
     pub fn read(&mut self, report: Report, profile: u8) -> Result<Block> {
         let mut result = self.try_read(report, profile);
         for _ in 0..3 {
@@ -355,7 +338,6 @@ impl<T: Transport> Mouse<T> {
         self.io.set_feature(&request)?;
         for _ in 0..8 {
             self.io.sleep(Duration::from_millis(100));
-            // The mouse may refuse this poll while it is still preparing data.
             let ready = self.io.get_feature(READ_REQUEST);
             if ready.is_ok_and(|r| r.get(1) == Some(&1)) {
                 self.io.sleep(Duration::from_millis(50));
@@ -365,7 +347,6 @@ impl<T: Transport> Mouse<T> {
         Err(Error::Timeout("mouse settings"))
     }
 
-    /// Writes a block, waits for the device to accept it, then verifies it.
     pub fn write(&mut self, report: Report, profile: u8, mut block: Block) -> Result<Block> {
         if report.id == BUTTONS.id
             && !BUTTON_SLOTS.iter().any(|&(_, s)| action(&block, s) == Action::LEFT_CLICK)
@@ -383,7 +364,6 @@ impl<T: Transport> Mouse<T> {
         Ok(stored)
     }
 
-    /// Pending event, if any. Does not wait.
     pub fn poll_event(&mut self) -> Result<Option<(u8, Event)>> {
         Ok(self.io.read_event(Duration::ZERO)?.as_deref().and_then(decode_event))
     }

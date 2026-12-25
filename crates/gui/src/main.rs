@@ -9,11 +9,9 @@ use worker::Update;
 
 slint::include_modules!();
 
-/// Index of "Keyboard key" and "Other" after the plain actions.
 const KEY_ACTION: usize = bk::ACTIONS.len();
 const OTHER_ACTION: usize = KEY_ACTION + 1;
 
-/// Name and HID keyboard usage.
 fn keys() -> Vec<(String, u8)> {
     let mut keys: Vec<(String, u8)> = (b'A'..=b'Z').map(|c| ((c as char).into(), c - b'A' + 4)).collect();
     keys.extend((1..=9).map(|n| (n.to_string(), 29 + n)));
@@ -89,7 +87,6 @@ fn show(ui: &MainWindow, s: &Settings, keys: &[(String, u8)]) {
     ui.set_dirty(false);
 }
 
-/// Values the UI cannot show stay as the mouse reported them.
 fn collect(ui: &MainWindow, stored: &Settings, keys: &[(String, u8)]) -> Settings {
     let mut s = stored.clone();
     s.dpi.stages = ui.get_stages().iter().map(|v| ((v.dpi + 25) / 50 * 50) as u16).collect();
@@ -113,7 +110,6 @@ fn status(ui: &MainWindow, text: &str, failed: bool) {
 }
 
 thread_local! {
-    /// What the mouse holds, as far as we know. UI thread only.
     static STORED: RefCell<Option<Settings>> = const { RefCell::new(None) };
 }
 
@@ -158,7 +154,6 @@ fn handle(ui: &MainWindow, update: Update, keys: &[(String, u8)]) {
             ui.set_charging(charging);
         }
         Update::DpiStage(n) => {
-            // Pressed on the mouse itself, so it is not an unsaved edit.
             STORED.with_borrow_mut(|s| {
                 if let Some(s) = s.as_mut().filter(|s| n < s.dpi.stages.len()) {
                     if ui.get_active_stage() as usize == s.dpi.active {
@@ -197,7 +192,6 @@ fn main() -> Result<(), slint::PlatformError> {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         worker::run(inbox, |update| {
-            // Fails only once the window has closed.
             let _ = weak.upgrade_in_event_loop(move |ui| handle(&ui, update, &self::keys()));
         })
     });

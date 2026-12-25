@@ -8,7 +8,6 @@ fn blank(r: Report) -> Block {
     b
 }
 
-/// Behaves like the mouse: stores writes, acknowledges them, serves reads.
 #[derive(Default)]
 struct Fake {
     stored: HashMap<u8, Vec<u8>>,
@@ -138,7 +137,6 @@ fn hex(s: &str) -> Vec<u8> {
     s.split(' ').map(|b| u8::from_str_radix(b, 16).unwrap()).collect()
 }
 
-// Read from a real F5V2.
 const REAL_DPI: &str = "04 38 01 00 01 3f 00 00 20 b0 60 80 c0 00 00 00 03 04 09 0c 12 19 00 00 01 ff 00 00 00 ff 00 00 00 ff ff ff 00 00 ff ff ff 00 ff 00 00 00 00 00 00 02 0b f1 00 00 00 00";
 const REAL_LIGHT: &str = "05 0f 01 00 03 58 00 ff 00 01 04 01 5f 00 00";
 const REAL_BUTTONS: &str = "08 3b 01 02 00 00 03 00 00 04 00 00 05 00 00 06 00 00 00 00 00 00 00 00 00 00 00 0d 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 09 00 00 0a 00 00 00 34";
@@ -192,7 +190,6 @@ fn settings_write_only_what_changed() {
     assert_eq!(Mouse::new(&mut io).write_settings(&after).unwrap(), after);
     assert_eq!(io.writes, 2);
 
-    // One bad value means nothing at all is sent.
     let mut bad = after.clone();
     bad.rate_hz = 500;
     bad.light.debounce_ms = 5;
