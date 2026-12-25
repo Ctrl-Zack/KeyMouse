@@ -17,7 +17,7 @@ A lightweight, native settings app for keyboards and mice. It replaces separate 
 | Device | Connection | Status |
 |---|---|---|
 | VortexSeries IGNIX F5V2 | USB cable | Working. DPI and polling rate writes verified on hardware; other settings still being tested |
-| VortexSeries IGNIX F5V2 | 2.4 GHz receiver | Implemented, not yet tested |
+| VortexSeries IGNIX F5V2 | 2.4 GHz receiver | Connects and reads settings; writes not yet verified |
 | VortexSeries MONO 65 | USB cable | Planned |
 
 ## Resource use

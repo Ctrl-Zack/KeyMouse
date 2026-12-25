@@ -22,6 +22,58 @@ component Setting inherits HorizontalLayout {
     VerticalLayout { alignment: center; width: 170px; @children }
 }
 
+component StageRow inherits HorizontalLayout {
+    in property <int> number;
+    in property <bool> active;
+    in property <bool> enabled;
+    in property <int> dpi;
+    callback activated();
+    callback edited(dpi: int);
+
+    spacing: 12px;
+
+    pure function snapped(dpi: float) -> int {
+        clamp(round(dpi / 50) * 50, 50, 30000)
+    }
+
+    function show-dpi() {
+        slider.value = root.dpi.sqrt();
+        number-box.value = root.dpi;
+    }
+
+    init => { root.show-dpi(); }
+    changed dpi => { root.show-dpi(); }
+
+    Button {
+        width: 40px;
+        text: root.number;
+        primary: root.active;
+        enabled: root.enabled;
+        accessible-label: "Use DPI stage " + root.number;
+        clicked => { root.activated(); }
+    }
+    slider := Slider {
+        horizontal-stretch: 1;
+        enabled: root.enabled;
+        minimum: 7;
+        maximum: 173.3;
+        changed(position) => { root.edited(root.snapped(position * position)); }
+    }
+    number-box := SpinBox {
+        width: 120px;
+        enabled: root.enabled;
+        minimum: 50;
+        maximum: 30000;
+        step-size: 50;
+        edited(dpi) => { root.edited(dpi); }
+        changed has-focus => {
+            if !self.has-focus && root.dpi != root.snapped(root.dpi) {
+                root.edited(root.snapped(root.dpi));
+            }
+        }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "Keyboard & Mouse Settings";
     preferred-width: 860px;
@@ -104,36 +156,13 @@ export component MainWindow inherits Window {
                         alignment: start;
                         spacing: 10px;
                         Text { text: "The DPI button steps through these. Select a number to make that stage active now."; font-size: 12px; opacity: 0.65; wrap: word-wrap; }
-                        for stage[i] in root.stages: HorizontalLayout {
-                            spacing: 12px;
-                            Button {
-                                width: 40px;
-                                text: i + 1;
-                                primary: root.active-stage == i;
-                                enabled: root.editable;
-                                accessible-label: "Use DPI stage " + (i + 1);
-                                clicked => { root.active-stage = i; root.edited(); }
-                            }
-                            Slider {
-                                horizontal-stretch: 1;
-                                enabled: root.editable;
-                                minimum: 7;
-                                maximum: 173.3;
-                                value: stage.dpi.sqrt();
-                                changed(v) => {
-                                    stage.dpi = clamp(round(v * v / 50) * 50, 50, 30000);
-                                    root.edited();
-                                }
-                            }
-                            SpinBox {
-                                width: 120px;
-                                enabled: root.editable;
-                                minimum: 50;
-                                maximum: 30000;
-                                step-size: 50;
-                                value: stage.dpi;
-                                edited(v) => { stage.dpi = v; root.edited(); }
-                            }
+                        for stage[i] in root.stages: StageRow {
+                            number: i + 1;
+                            active: root.active-stage == i;
+                            enabled: root.editable;
+                            dpi: stage.dpi;
+                            activated => { root.active-stage = i; root.edited(); }
+                            edited(dpi) => { stage.dpi = dpi; root.edited(); }
                         }
                         HorizontalLayout {
                             alignment: start;
