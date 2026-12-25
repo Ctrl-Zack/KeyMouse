@@ -1,0 +1,8 @@
+[package]
+name = "kmcore"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }

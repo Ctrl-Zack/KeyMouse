@@ -1,0 +1,9 @@
+[package]
+name = "km"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kmcore = { path = "../core" }
+drivers = { path = "../drivers" }

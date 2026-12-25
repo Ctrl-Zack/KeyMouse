@@ -1,0 +1,232 @@
+import { Button, CheckBox, ComboBox, GroupBox, HorizontalBox, Palette, Slider, SpinBox, Switch, TabWidget, VerticalBox } from "std-widgets.slint";
+
+export struct Stage { dpi: int }
+export struct ButtonRow {
+    name: string,
+    action: int,
+    ctrl: bool, shift: bool, alt: bool, win: bool,
+    key: int,
+}
+
+component Setting inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> hint;
+    spacing: 16px;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text { text: root.title; font-size: 14px; }
+        if root.hint != "": Text { text: root.hint; font-size: 12px; opacity: 0.65; wrap: word-wrap; }
+    }
+    VerticalLayout { alignment: center; width: 170px; @children }
+}
+
+export component MainWindow inherits Window {
+    title: "Keyboard & Mouse Settings";
+    preferred-width: 860px;
+    preferred-height: 600px;
+    min-width: 720px;
+    min-height: 520px;
+
+    in property <bool> connected;
+    in property <bool> busy;
+    in property <bool> dirty;
+    in property <bool> failed;
+    in property <string> status;
+    in property <string> link;
+    in property <int> battery: -1;
+    in property <bool> charging;
+
+    in-out property <[Stage]> stages;
+    in-out property <int> active-stage;
+    in-out property <int> rate;
+    in-out property <int> debounce;
+    in-out property <int> light-sleep;
+    in-out property <int> deep-sleep;
+    in-out property <bool> angle-snapping;
+    in-out property <bool> ripple-control;
+    in-out property <[ButtonRow]> buttons;
+
+    in property <[string]> rate-names;
+    in property <[string]> debounce-names;
+    in property <[string]> light-sleep-names;
+    in property <[string]> deep-sleep-names;
+    in property <[string]> action-names;
+    in property <[string]> key-names;
+    in property <int> key-action;
+
+    callback edited();
+    callback add-stage();
+    callback remove-stage();
+    callback apply();
+    callback revert();
+
+    property <bool> editable: root.connected && !root.busy;
+
+    HorizontalLayout {
+        Rectangle {
+            width: 200px;
+            background: Palette.alternate-background;
+            VerticalBox {
+                alignment: start;
+                padding: 16px;
+                spacing: 10px;
+                Text { text: "DEVICES"; font-size: 11px; opacity: 0.6; }
+                Rectangle {
+                    border-radius: 6px;
+                    background: Palette.control-background;
+                    border-width: 1px;
+                    border-color: Palette.border;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 4px;
+                        Text { text: "IGNIX F5V2"; font-size: 15px; font-weight: 600; }
+                        Text { text: root.connected ? root.link : "Not connected"; font-size: 12px; opacity: 0.7; }
+                        if root.connected && root.battery >= 0: Text {
+                            text: "Battery " + root.battery + "%" + (root.charging ? ", charging" : "");
+                            font-size: 12px;
+                            opacity: 0.7;
+                        }
+                    }
+                }
+            }
+        }
+
+        VerticalBox {
+            padding: 16px;
+            spacing: 12px;
+            TabWidget {
+                vertical-stretch: 1;
+                Tab {
+                    title: "DPI";
+                    VerticalBox {
+                        alignment: start;
+                        spacing: 10px;
+                        Text { text: "The DPI button steps through these. Select a number to make that stage active now."; font-size: 12px; opacity: 0.65; wrap: word-wrap; }
+                        for stage[i] in root.stages: HorizontalLayout {
+                            spacing: 12px;
+                            Button {
+                                width: 40px;
+                                text: i + 1;
+                                primary: root.active-stage == i;
+                                enabled: root.editable;
+                                accessible-label: "Use DPI stage " + (i + 1);
+                                clicked => { root.active-stage = i; root.edited(); }
+                            }
+                            // Square-root scale: fine control at the low DPI people use.
+                            Slider {
+                                horizontal-stretch: 1;
+                                enabled: root.editable;
+                                minimum: 7;
+                                maximum: 173.3;
+                                value: stage.dpi.sqrt();
+                                changed(v) => {
+                                    stage.dpi = clamp(round(v * v / 50) * 50, 50, 30000);
+                                    root.edited();
+                                }
+                            }
+                            SpinBox {
+                                width: 120px;
+                                enabled: root.editable;
+                                minimum: 50;
+                                maximum: 30000;
+                                step-size: 50;
+                                value: stage.dpi;
+                                edited(v) => { stage.dpi = v; root.edited(); }
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            Button { text: "Add stage"; enabled: root.editable && root.stages.length < 6; clicked => { root.add-stage(); } }
+                            Button { text: "Remove last"; enabled: root.editable && root.stages.length > 1; clicked => { root.remove-stage(); } }
+                        }
+                    }
+                }
+                Tab {
+                    title: "Buttons";
+                    VerticalBox {
+                        alignment: start;
+                        spacing: 12px;
+                        for row[i] in root.buttons: HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: row.name; width: 70px; vertical-alignment: center; font-size: 14px; }
+                            ComboBox {
+                                width: 190px;
+                                enabled: root.editable;
+                                model: root.action-names;
+                                current-index: row.action;
+                                selected => { row.action = self.current-index; root.edited(); }
+                            }
+                            if row.action == root.key-action: HorizontalLayout {
+                                spacing: 6px;
+                                CheckBox { text: "Ctrl"; enabled: root.editable; checked: row.ctrl; toggled => { row.ctrl = self.checked; root.edited(); } }
+                                CheckBox { text: "Shift"; enabled: root.editable; checked: row.shift; toggled => { row.shift = self.checked; root.edited(); } }
+                                CheckBox { text: "Alt"; enabled: root.editable; checked: row.alt; toggled => { row.alt = self.checked; root.edited(); } }
+                                CheckBox { text: "Win"; enabled: root.editable; checked: row.win; toggled => { row.win = self.checked; root.edited(); } }
+                                ComboBox {
+                                    width: 110px;
+                                    enabled: root.editable;
+                                    model: root.key-names;
+                                    current-index: row.key;
+                                    selected => { row.key = self.current-index; root.edited(); }
+                                }
+                            }
+                            Rectangle { }
+                        }
+                    }
+                }
+                Tab {
+                    title: "Performance";
+                    VerticalBox {
+                        alignment: start;
+                        spacing: 16px;
+                        Setting {
+                            title: "Polling rate";
+                            hint: "How often the mouse reports its position. Higher uses more battery.";
+                            ComboBox { enabled: root.editable; model: root.rate-names; current-index <=> root.rate; selected => { root.edited(); } }
+                        }
+                        Setting {
+                            title: "Debounce";
+                            hint: "Raise this if single clicks register twice.";
+                            ComboBox { enabled: root.editable; model: root.debounce-names; current-index <=> root.debounce; selected => { root.edited(); } }
+                        }
+                        Setting {
+                            title: "Light sleep after";
+                            hint: "Wakes instantly.";
+                            ComboBox { enabled: root.editable; model: root.light-sleep-names; current-index <=> root.light-sleep; selected => { root.edited(); } }
+                        }
+                        Setting {
+                            title: "Deep sleep after";
+                            hint: "Saves the most battery.";
+                            ComboBox { enabled: root.editable; model: root.deep-sleep-names; current-index <=> root.deep-sleep; selected => { root.edited(); } }
+                        }
+                        Setting {
+                            title: "Angle snapping";
+                            hint: "Straightens nearly straight movements.";
+                            Switch { enabled: root.editable; checked <=> root.angle-snapping; toggled => { root.edited(); } }
+                        }
+                        Setting {
+                            title: "Ripple control";
+                            hint: "Smooths jitter at high DPI.";
+                            Switch { enabled: root.editable; checked <=> root.ripple-control; toggled => { root.edited(); } }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.status;
+                    color: root.failed ? #d13438 : Palette.foreground;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                Button { text: "Revert"; enabled: root.editable && root.dirty; clicked => { root.revert(); } }
+                Button { text: "Apply"; primary: true; enabled: root.editable && root.dirty; clicked => { root.apply(); } }
+            }
+        }
+    }
+}

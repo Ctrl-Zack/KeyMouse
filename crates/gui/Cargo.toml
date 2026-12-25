@@ -1,0 +1,13 @@
+[package]
+name = "gui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kmcore = { path = "../core" }
+drivers = { path = "../drivers" }
+slint = { version = "1.19", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-software"] }
+
+[build-dependencies]
+slint-build = "1.19"
